@@ -4,7 +4,7 @@ from models.tile import Tile
 from models.tile_type import TileCategory, TileType
 
 
-def create_tile_set():
+def create_full_tile_set() -> list[Tile]:
     """Return a list of 144 tiles in a deterministic manner.
 
     Create four copies of each suited, wind, and dragon face, and one

@@ -8,17 +8,21 @@ Use ten explicitly chosen tiles with this layout instead of the full
 set.
 """
 
+from models.layout import Layout
 from models.location import Location
 
-SMALL_LAYOUT = (
-    Location(0, 0, 0),
-    Location(2, 0, 0),
-    Location(4, 0, 0),
-    Location(6, 0, 0),
-    Location(0, 2, 0),
-    Location(2, 2, 0),
-    Location(4, 2, 0),
-    Location(6, 2, 0),
-    Location(1, 1, 1),
-    Location(3, 1, 1),
+SMALL_LAYOUT = Layout(
+    name="small",
+    locations=(
+        Location(0, 0, 0),
+        Location(2, 0, 0),
+        Location(4, 0, 0),
+        Location(6, 0, 0),
+        Location(0, 2, 0),
+        Location(2, 2, 0),
+        Location(4, 2, 0),
+        Location(6, 2, 0),
+        Location(1, 1, 1),
+        Location(3, 1, 1),
+    ),
 )

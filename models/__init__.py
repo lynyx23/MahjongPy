@@ -1,1 +1,1 @@
-"""Define Mahjong tiles, tile types, categories, and board locations."""
+"""Define Mahjong tiles, tile types, locations, layouts, and boards."""

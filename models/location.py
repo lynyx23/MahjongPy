@@ -20,4 +20,4 @@ class Location:
         """Reject negative coordinates or layers with a ValueError."""
         if any(item < 0 for item in [self.x, self.y, self.z]):
             raise ValueError("Invalid coordinates")
-        # TODO max board size test
+        # TODO: Validate the maximum board size.

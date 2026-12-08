@@ -11,7 +11,9 @@ tile set, and defining layered board layouts.
 
 | Path | Purpose |
 | --- | --- |
-| `models/` | Tile categories, tile types, physical tiles, and locations. |
-| `factories/` | Deterministic generation of the standard tile set. |
-| `layouts/` | Turtle and small layout coordinates. |
-| `tests/` | Package reserved for automated tests. |
+| `models/` | Tile categories and types, physical tiles, locations, named layouts, and board state. |
+| `factories/` | Standard tile set generation and shuffled board construction with optional seeds. |
+| `layouts/` | Turtle and small layout definitions. |
+| `rules/` | Tile coverage and left/right blocking checks. |
+| `tests/` | Automated tests for layout and board heights and tile coverage. |
+| `main.py` | Placeholder entry point. |
