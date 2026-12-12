@@ -1,5 +1,7 @@
 """Check tile freedom and matching pairs on the current board."""
 
+from itertools import combinations
+
 from models.board import Board
 from models.location import Location
 from models.tile import Tile
@@ -52,7 +54,7 @@ def covered(location: Location, board: Board) -> bool:
     return any(
         board.get_tile(Location(neighbour_x, neighbour_y, neighbour_z))
         is not None
-        for neighbour_z in range(location.z + 1, board.max_height() + 1)
+        for neighbour_z in range(location.z + 1, board.get_max_height() + 1)
         for neighbour_x in (location.x - 1, location.x, location.x + 1)
         if neighbour_x >= 0
         for neighbour_y in (location.y - 1, location.y, location.y + 1)
@@ -60,7 +62,7 @@ def covered(location: Location, board: Board) -> bool:
     )
 
 
-def is_free(location: Location, board: Board) -> bool:
+def is_location_free(location: Location, board: Board) -> bool:
     """Return whether an occupied location holds a free tile.
 
     A free tile is uncovered and has at least one open horizontal side.
@@ -75,27 +77,50 @@ def is_free(location: Location, board: Board) -> bool:
     )
 
 
-def can_remove_tiles(tile1: Tile, tile2: Tile, board: Board) -> bool:
-    """Return whether two distinct, present, free tiles form a pair.
+def is_tile_free(tile: Tile, board: Board) -> bool:
+    """Return whether the tile is present on the board and free."""
+    location = board.get_location(tile)
+    return location is not None and is_location_free(location, board)
+
+
+def matches(tile1: Tile, tile2: Tile) -> bool:
+    """Return whether the tile faces match, regardless of board state.
 
     Tiles must share a category and value, except that any two flowers
     or any two seasons match.
     """
-    if (
-        tile1.tile_id == tile2.tile_id
-        or tile1.tile_type.category != tile2.tile_type.category
-    ):
-        return False
-    if tile1.tile_type.category not in (
-        TileCategory.FLOWER,
-        TileCategory.SEASON,
-    ):
-        if tile1.tile_type.value != tile2.tile_type.value:
-            return False
-
-    location1 = board.get_location(tile1)
-    location2 = board.get_location(tile2)
-    if location1 is None or location2 is None:
+    if tile1.tile_type.category != tile2.tile_type.category:
         return False
 
-    return is_free(location1, board) and is_free(location2, board)
+    return (
+        tile1.tile_type.category
+        in (
+            TileCategory.FLOWER,
+            TileCategory.SEASON,
+        )
+        or tile1.tile_type.value == tile2.tile_type.value
+    )
+
+
+def can_remove_tiles(tile1: Tile, tile2: Tile, board: Board) -> bool:
+    """Return whether two distinct, present, free tiles match."""
+    return (
+        tile1.tile_id != tile2.tile_id
+        and matches(tile1, tile2)
+        and is_tile_free(tile1, board)
+        and is_tile_free(tile2, board)
+    )
+
+
+def available_pairs(board: Board) -> list[tuple[Tile, Tile]]:
+    """Return each removable pair once, in board iteration order.
+
+    Check each tile's freedom once before comparing matching faces.
+    """
+    free_tiles = [tile for tile in board if is_tile_free(tile, board)]
+
+    return [
+        (tile1, tile2)
+        for tile1, tile2 in combinations(free_tiles, 2)
+        if tile1.tile_id != tile2.tile_id and matches(tile1, tile2)
+    ]

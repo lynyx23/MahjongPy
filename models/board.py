@@ -26,7 +26,7 @@ class Board:
             (location.z for location in self._location_tiles), default=-1
         )
 
-    def max_height(self) -> int:
+    def get_max_height(self) -> int:
         """Return the initial highest layer, or -1 for an empty board."""
         return self._max_height
 
@@ -41,3 +41,7 @@ class Board:
     def get_location(self, tile: Tile) -> Location | None:
         """Return the tile's location, or None if absent."""
         return self._tile_locations.get(tile)
+
+    def __iter__(self):
+        """Return an iterator over the stored tile placements."""
+        return iter(self._tile_locations)
