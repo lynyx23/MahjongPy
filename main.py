@@ -104,6 +104,29 @@ def generate_tile_rects(
     return tile_rects
 
 
+def scale_board(
+    board_surface: pygame.Surface,
+    screen_rect: pygame.Rect,
+) -> tuple[pygame.Surface, pygame.Rect]:
+    """Scale the board to fit the window while preserving its proportions."""
+    scale = min(
+        screen_rect.width / board_surface.get_width(),
+        screen_rect.height / board_surface.get_height(),
+    )
+
+    size = (
+        max(1, round(board_surface.get_width() * scale)),
+        max(1, round(board_surface.get_height() * scale)),
+    )
+
+    scaled_surface = pygame.transform.smoothscale(board_surface, size)
+    destination = scaled_surface.get_rect(center=screen_rect.center)
+
+    return scaled_surface, destination
+
+
+
+
 if __name__ == "__main__":
     x = 1500
     y = 1100
@@ -116,7 +139,17 @@ if __name__ == "__main__":
 
     board = create_full_board()
     image = get_tile()
-    tile_rects = generate_tile_rects(board, screen.get_rect())
+
+    board_surface = pygame.Surface((1500, 1100), pygame.SRCALPHA)
+    tile_rects = generate_tile_rects(board, board_surface.get_rect())
+
+    for tile, rect in tile_rects.items():
+        board_surface.blit(
+            image,
+            (rect.x - FACE_OFFSET[0], rect.y - FACE_OFFSET[1]),
+        )
+
+    scaled_board, board_rect = scale_board(board_surface, screen.get_rect())
 
     while running:
         for event in pygame.event.get():
@@ -124,14 +157,39 @@ if __name__ == "__main__":
                 running = False
 
             if event.type == pygame.WINDOWSIZECHANGED:
-                tile_rects = generate_tile_rects(board, screen.get_rect())
+                scaled_board, board_rect = scale_board(
+                    board_surface, screen.get_rect()
+                )
+
+            if event.type == pygame.KEYDOWN:
+                keys = pygame.key.get_pressed()
+                if keys[pygame.K_f]:
+                    flip_x = True
+                    flip_y = False
+                    image = pygame.transform.flip(image, flip_x, flip_y)
+
+                    face_offset_x = (
+                        IMAGE_SIZE[0] - FACE_OFFSET[0] - EMPTY_TILE_FACE_PNG_WIDTH
+                        if flip_x else FACE_OFFSET[0]
+                    )
+                    face_offset_y = (
+                        IMAGE_SIZE[1] - FACE_OFFSET[1] - EMPTY_TILE_FACE_PNG_HEIGHT
+                        if flip_y else FACE_OFFSET[1]
+                    )
+
+                    board_surface.fill((194, 11, 214))
+                    for tile, rect in tile_rects.items():
+                        board_surface.blit(
+                            image,
+                            (rect.x - face_offset_x, rect.y - face_offset_y),
+                        )
+                    scaled_board, board_rect = scale_board(
+                        board_surface, screen.get_rect()
+                    )
 
         screen.fill((194, 11, 214))
 
-        for tile, rect in tile_rects.items():
-            screen.blit(
-                image, (rect.x - FACE_OFFSET[0], rect.y - FACE_OFFSET[1])
-            )
+        screen.blit(scaled_board, board_rect)
 
         pygame.display.flip()
         clock.tick(60)
