@@ -4,7 +4,24 @@ import pygame
 from cairosvg import svg2png
 from io import BytesIO
 from models.tile import Tile
+from models.board import Board
 from factories.board_factory import create_full_board
+
+EMPTY_TILE_SVG_SIZE = (366, 476)
+EMPTY_TILE_FACE_SVG_RECT = pygame.Rect(34, 40, 228, 336)
+EMPTY_TILE_FACE_PNG_WIDTH = 72
+SCALE = EMPTY_TILE_FACE_PNG_WIDTH / EMPTY_TILE_FACE_SVG_RECT.width
+EMPTY_TILE_FACE_PNG_HEIGHT = round(EMPTY_TILE_FACE_SVG_RECT.height * SCALE)
+IMAGE_SIZE = (
+    round(EMPTY_TILE_SVG_SIZE[0] * SCALE),
+    round(EMPTY_TILE_SVG_SIZE[1] * SCALE),
+)
+FACE_OFFSET = (
+    round(EMPTY_TILE_FACE_SVG_RECT.x * SCALE),
+    round(EMPTY_TILE_FACE_SVG_RECT.y * SCALE),
+)
+TILE_GAP = 2
+TILE_DEPTH = 10
 
 
 def load_svg(path: Path, size_x: int, size_y: int) -> pygame.Surface:
@@ -13,24 +30,79 @@ def load_svg(path: Path, size_x: int, size_y: int) -> pygame.Surface:
         output_width=size_x,
         output_height=size_y,
     )
-    image = pygame.image.load(BytesIO(png))
-    return image.subsurface(image.get_bounding_rect(min_alpha=127))
+    return pygame.image.load(BytesIO(png)).convert_alpha()
+
 
 def get_tile() -> pygame.Surface:
     return load_svg(
-            Path(__file__).resolve().parent / "assets" / "empty_tile.svg",
-            100,
-            100,
-        )
+        Path(__file__).resolve().parent / "assets" / "empty_tile.svg",
+        IMAGE_SIZE[0],
+        IMAGE_SIZE[1],
+    )
 
-def generate_tile_set() -> list[Tile]:
-    tiles = []
+
+def generate_tile_rects(
+    board: Board, screen_rect: pygame.Rect
+) -> dict[Tile, pygame.Rect]:
+    """Return tile face rectangles in drawing order, centred in the window."""
+    tile_locations = []
+
     for tile in board:
         location = board.get_location(tile)
-        if location is None:
-            continue
-        tiles.append(tile)
-    return tiles
+        if location is not None:
+            tile_locations.append((tile, location))
+
+    tile_locations.sort(
+        key=lambda tile_location: (
+            tile_location[1].z,
+            tile_location[1].x,
+            tile_location[1].y,
+        ),
+    )
+
+    tile_rects = {}
+
+    for tile, location in tile_locations:
+        x = round(
+            location.x * (EMPTY_TILE_FACE_PNG_WIDTH + TILE_GAP) / 2
+            - location.z * TILE_DEPTH
+        )
+        y = round(
+            location.y * (EMPTY_TILE_FACE_PNG_HEIGHT + TILE_GAP) / 2
+            - location.z * TILE_DEPTH
+        )
+
+        tile_rects[tile] = pygame.Rect(
+            x,
+            y,
+            EMPTY_TILE_FACE_PNG_WIDTH,
+            EMPTY_TILE_FACE_PNG_HEIGHT,
+        )
+
+    if not tile_rects:
+        return tile_rects
+
+    rects = list(tile_rects.values())
+    body_rects = [
+        tile_rects[tile]
+        for tile, location in tile_locations
+        if location.z == 0 and location.y % 2 == 0
+    ]
+
+    bounding_box = body_rects[0].unionall(body_rects[1:])
+
+    bounding_box.move_ip(-FACE_OFFSET[0], -FACE_OFFSET[1])
+    bounding_box.width += IMAGE_SIZE[0] - EMPTY_TILE_FACE_PNG_WIDTH
+    bounding_box.height += IMAGE_SIZE[1] - EMPTY_TILE_FACE_PNG_HEIGHT
+
+    dx = screen_rect.centerx - bounding_box.centerx
+    dy = screen_rect.centery - bounding_box.centery
+
+    for rect in rects:
+        rect.move_ip(dx, dy)
+
+    return tile_rects
+
 
 if __name__ == "__main__":
     x = 1500
@@ -43,40 +115,23 @@ if __name__ == "__main__":
     running = True
 
     board = create_full_board()
-    tiles = generate_tile_set()
-
-    tile_rects: dict[Tile, pygame.Rect] = {}
-
     image = get_tile()
-    image_x = image.width / 2
-    image_y = image.height / 2
-    z_offset = -6
-
-    for tile in tiles:
-        location = board.get_location(tile)
-        offset_x = round(location.x * image_x + location.z * z_offset)
-        offset_y = round(location.y * image_y + location.z * z_offset)
-        tile_rects[tile] = image.get_rect(topleft=(offset_x, offset_y))
-
-    rects = list(tile_rects.values())
-    bounding_box = rects[0].unionall(rects[1:])
-    screen_rect = screen.get_rect()
-
-    dx = screen_rect.centerx - bounding_box.centerx
-    dy = screen_rect.centery - bounding_box.centery
-
-    for rect in rects:
-        rect.move_ip(dx,dy)
+    tile_rects = generate_tile_rects(board, screen.get_rect())
 
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
+            if event.type == pygame.WINDOWSIZECHANGED:
+                tile_rects = generate_tile_rects(board, screen.get_rect())
+
         screen.fill((194, 11, 214))
 
         for tile, rect in tile_rects.items():
-            screen.blit(image, rect)
+            screen.blit(
+                image, (rect.x - FACE_OFFSET[0], rect.y - FACE_OFFSET[1])
+            )
 
         pygame.display.flip()
         clock.tick(60)
