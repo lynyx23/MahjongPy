@@ -1,37 +1,87 @@
-from models.board import Board
+"""Draw layered Mahjong tiles and scale the board to fit the window."""
+
 import pygame
+
+from models.board import Board
 from models.tile import Tile
 from rendering.assets import get_empty_tile_surface
 from rendering.perspective import Perspective, PerspectiveType
 
 EMPTY_TILE_SVG_SIZE = (366, 476)
+"""Width and height of the full SVG viewBox in SVG units."""
+
 EMPTY_TILE_FACE_SVG_RECT = pygame.Rect(34, 40, 228, 336)
+"""Tile face bounds in SVG units, excluding the sides and shadow."""
+
 EMPTY_TILE_FACE_PNG_WIDTH = 72
+"""Target face width in pixels before the board fits the window."""
+
 SCALE = EMPTY_TILE_FACE_PNG_WIDTH / EMPTY_TILE_FACE_SVG_RECT.width
+"""Pixels per SVG unit needed to reach the target face width."""
+
 EMPTY_TILE_FACE_PNG_HEIGHT = round(EMPTY_TILE_FACE_SVG_RECT.height * SCALE)
+"""Face height in pixels at the original aspect ratio."""
+
 IMAGE_SIZE = (
     round(EMPTY_TILE_SVG_SIZE[0] * SCALE),
     round(EMPTY_TILE_SVG_SIZE[1] * SCALE),
 )
+"""Full tile image size in pixels, including the sides and shadow."""
+
 FACE_OFFSET = (
     round(EMPTY_TILE_FACE_SVG_RECT.x * SCALE),
     round(EMPTY_TILE_FACE_SVG_RECT.y * SCALE),
 )
+"""Pixel offset from the unflipped image origin to the face origin."""
+
 TILE_GAP = 2
-TILE_DEPTH = 10
+"""Gap in pixels between adjacent faces on the same layer."""
+
+TILE_DEPTH = 11
+"""Pixel shift along each axis per layer, directed by perspective."""
 
 
 class BoardRenderer:
+    """Cache the board at its original size and at the window size."""
+
     def __init__(self, board: Board, screen: pygame.Surface):
+        """Prepare the bottom-right view for the given screen."""
         self.board = board
         self.screen = screen
-        self.image = get_empty_tile_surface(IMAGE_SIZE[0], IMAGE_SIZE[1])
+        self.board_surface = pygame.Surface((1500, 1100), pygame.SRCALPHA)
+        self.base_image = get_empty_tile_surface(IMAGE_SIZE[0], IMAGE_SIZE[1])
+        self.image = self.base_image
+        self.face_offset = FACE_OFFSET
         self.perspective = Perspective(PerspectiveType.BOTTOM_RIGHT)
 
-    def generate_tile_rects(
-        self,
-    ) -> dict[Tile, pygame.Rect]:
-        """Return tile face rectangles in drawing order, centred in the window."""
+        self.tile_rects: dict[Tile, pygame.Rect]
+        self.scaled_board: pygame.Surface
+        self.board_rect: pygame.Rect
+
+        self.rebuild_board()
+
+    def change_perspective(self) -> None:
+        """Cycle the perspective and rebuild both cached surfaces."""
+        self.perspective.next()
+        flip_x, flip_y = self.perspective.type.value
+        self.image = pygame.transform.flip(self.base_image, flip_x, flip_y)
+        self.face_offset = (
+            IMAGE_SIZE[0] - FACE_OFFSET[0] - EMPTY_TILE_FACE_PNG_WIDTH
+            if flip_x
+            else FACE_OFFSET[0],
+            IMAGE_SIZE[1] - FACE_OFFSET[1] - EMPTY_TILE_FACE_PNG_HEIGHT
+            if flip_y
+            else FACE_OFFSET[1],
+        )
+        self.rebuild_board()
+
+    def generate_tile_rects(self) -> dict[Tile, pygame.Rect]:
+        """Return tile face rectangles in drawing order.
+
+        Coordinates are relative to the unscaled board surface.
+        Center the main body so projecting tiles on the edges do
+        not shift the board.
+        """
         tile_locations = []
 
         for tile in self.board:
@@ -39,11 +89,12 @@ class BoardRenderer:
             if location is not None:
                 tile_locations.append((tile, location))
 
+        flip_x, flip_y = self.perspective.type.value
         tile_locations.sort(
             key=lambda tile_location: (
                 tile_location[1].z,
-                tile_location[1].x,
-                tile_location[1].y,
+                tile_location[1].x * (-1 if flip_x else 1),
+                tile_location[1].y * (-1 if flip_y else 1),
             ),
         )
 
@@ -52,11 +103,11 @@ class BoardRenderer:
         for tile, location in tile_locations:
             x = round(
                 location.x * (EMPTY_TILE_FACE_PNG_WIDTH + TILE_GAP) / 2
-                - location.z * TILE_DEPTH
+                - location.z * TILE_DEPTH * (-1 if flip_x else 1)
             )
             y = round(
                 location.y * (EMPTY_TILE_FACE_PNG_HEIGHT + TILE_GAP) / 2
-                - location.z * TILE_DEPTH
+                - location.z * TILE_DEPTH * (-1 if flip_y else 1)
             )
 
             tile_rects[tile] = pygame.Rect(
@@ -76,54 +127,58 @@ class BoardRenderer:
             if location.z == 0 and location.y % 2 == 0
         ]
 
+        body_rects = body_rects or rects
         bounding_box = body_rects[0].unionall(body_rects[1:])
 
-        bounding_box.move_ip(-FACE_OFFSET[0], -FACE_OFFSET[1])
+        bounding_box.move_ip(-self.face_offset[0], -self.face_offset[1])
         bounding_box.width += IMAGE_SIZE[0] - EMPTY_TILE_FACE_PNG_WIDTH
         bounding_box.height += IMAGE_SIZE[1] - EMPTY_TILE_FACE_PNG_HEIGHT
 
-        screen_rect = self.screen.get_rect()
-        dx = screen_rect.centerx - bounding_box.centerx
-        dy = screen_rect.centery - bounding_box.centery
+        surface_rect = self.board_surface.get_rect()
+        dx = surface_rect.centerx - bounding_box.centerx
+        dy = surface_rect.centery - bounding_box.centery
 
         for rect in rects:
             rect.move_ip(dx, dy)
 
         return tile_rects
 
-    def scale_board(
-        self,
-        board_surface: pygame.Surface,
-        screen_rect: pygame.Rect,
-    ) -> tuple[pygame.Surface, pygame.Rect]:
-        """Scale the board to fit the window while preserving its proportions."""
+    def scale_board(self) -> tuple[pygame.Surface, pygame.Rect]:
+        """Return the scaled board and its centred screen rectangle.
+
+        Preserve the aspect ratio when fitting the board to the window.
+        """
+        screen_rect = self.screen.get_rect()
         scale = min(
-            screen_rect.width / board_surface.get_width(),
-            screen_rect.height / board_surface.get_height(),
+            screen_rect.width / self.board_surface.get_width(),
+            screen_rect.height / self.board_surface.get_height(),
         )
 
         size = (
-            max(1, round(board_surface.get_width() * scale)),
-            max(1, round(board_surface.get_height() * scale)),
+            max(1, round(self.board_surface.get_width() * scale)),
+            max(1, round(self.board_surface.get_height() * scale)),
         )
 
-        scaled_surface = pygame.transform.smoothscale(board_surface, size)
+        scaled_surface = pygame.transform.smoothscale(self.board_surface, size)
         destination = scaled_surface.get_rect(center=screen_rect.center)
 
         return scaled_surface, destination
 
-    def render_board(self):
-        board_surface = pygame.Surface((1500, 1100), pygame.SRCALPHA)
-        tile_rects = self.generate_tile_rects()
-
-        for tile, rect in tile_rects.items():
-            board_surface.blit(
+    def rebuild_board(self) -> None:
+        """Redraw the tiles after a board or perspective change."""
+        self.board_surface.fill((0, 0, 0, 0))
+        self.tile_rects = self.generate_tile_rects()
+        for rect in self.tile_rects.values():
+            self.board_surface.blit(
                 self.image,
-                (rect.x - FACE_OFFSET[0], rect.y - FACE_OFFSET[1]),
+                (rect.x - self.face_offset[0], rect.y - self.face_offset[1]),
             )
+        self.resize()
 
-        scaled_board, board_rect = self.scale_board(
-            board_surface, self.screen.get_rect()
-        )
+    def resize(self) -> None:
+        """Fit the cached board to the current window."""
+        self.scaled_board, self.board_rect = self.scale_board()
 
-        self.screen.blit(scaled_board, board_rect)
+    def render_board(self) -> None:
+        """Draw the cached scaled board."""
+        self.screen.blit(self.scaled_board, self.board_rect)
