@@ -3,8 +3,8 @@
 import pygame
 
 from models.board import Board
-from models.tile import Tile
-from rendering.assets import get_empty_tile_surface
+from models.tile import Tile, TileType
+from rendering.assets import get_empty_tile_surface, get_tile_face_surface
 from rendering.perspective import Perspective, PerspectiveType
 
 EMPTY_TILE_SVG_SIZE = (366, 476)
@@ -22,6 +22,15 @@ SCALE = EMPTY_TILE_FACE_PNG_WIDTH / EMPTY_TILE_FACE_SVG_RECT.width
 EMPTY_TILE_FACE_PNG_HEIGHT = round(EMPTY_TILE_FACE_SVG_RECT.height * SCALE)
 """Face height in pixels at the original aspect ratio."""
 
+FACE_BORDER = 4
+"""Pixels of the blank tile's black outline covered on each side."""
+
+FACE_TEXTURE_SIZE = (
+    EMPTY_TILE_FACE_PNG_WIDTH + 2 * FACE_BORDER,
+    EMPTY_TILE_FACE_PNG_HEIGHT + 2 * FACE_BORDER,
+)
+"""Size of the artwork including its own black outline."""
+
 IMAGE_SIZE = (
     round(EMPTY_TILE_SVG_SIZE[0] * SCALE),
     round(EMPTY_TILE_SVG_SIZE[1] * SCALE),
@@ -37,7 +46,7 @@ FACE_OFFSET = (
 TILE_GAP = 2
 """Gap in pixels between adjacent faces on the same layer."""
 
-TILE_DEPTH = 11
+TILE_DEPTH = 8
 """Pixel shift along each axis per layer, directed by perspective."""
 
 
@@ -57,6 +66,13 @@ class BoardRenderer:
         self.tile_rects: dict[Tile, pygame.Rect]
         self.scaled_board: pygame.Surface
         self.board_rect: pygame.Rect
+
+        self.tile_faces: dict[TileType, pygame.Surface] = {
+            tile_type: get_tile_face_surface(
+                tile_type, FACE_TEXTURE_SIZE[0], FACE_TEXTURE_SIZE[1]
+            )
+            for tile_type in {tile.tile_type for tile in self.board}
+        }
 
         self.rebuild_board()
 
@@ -168,11 +184,13 @@ class BoardRenderer:
         """Redraw the tiles after a board or perspective change."""
         self.board_surface.fill((0, 0, 0, 0))
         self.tile_rects = self.generate_tile_rects()
-        for rect in self.tile_rects.values():
+        for tile, rect in self.tile_rects.items():
             self.board_surface.blit(
                 self.image,
                 (rect.x - self.face_offset[0], rect.y - self.face_offset[1]),
             )
+            face = self.tile_faces[tile.tile_type]
+            self.board_surface.blit(face, face.get_rect(center=rect.center))
         self.resize()
 
     def resize(self) -> None:
