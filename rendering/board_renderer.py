@@ -59,6 +59,11 @@ class BoardRenderer:
         self.screen = screen
         self.board_surface = pygame.Surface((1500, 1100), pygame.SRCALPHA)
         self.base_image = get_empty_tile_surface(IMAGE_SIZE[0], IMAGE_SIZE[1])
+        self.base_highlighted_image = self.base_image.copy()
+        self.base_highlighted_image.fill(
+            (255, 230, 100, 255), special_flags=pygame.BLEND_RGBA_MULT
+        )
+        self.highlighted_image = self.base_highlighted_image
         self.image = self.base_image
         self.face_offset = FACE_OFFSET
         self.perspective = Perspective(PerspectiveType.BOTTOM_RIGHT)
@@ -66,6 +71,7 @@ class BoardRenderer:
         self.tile_rects: dict[Tile, pygame.Rect]
         self.scaled_board: pygame.Surface
         self.board_rect: pygame.Rect
+        self.highlighted_tiles: set[Tile] = set()
 
         self.tile_faces: dict[TileType, pygame.Surface] = {
             tile_type: get_tile_face_surface(
@@ -81,6 +87,9 @@ class BoardRenderer:
         self.perspective.next()
         flip_x, flip_y = self.perspective.type.value
         self.image = pygame.transform.flip(self.base_image, flip_x, flip_y)
+        self.highlighted_image = pygame.transform.flip(
+            self.base_highlighted_image, flip_x, flip_y
+        )
         self.face_offset = (
             IMAGE_SIZE[0] - FACE_OFFSET[0] - EMPTY_TILE_FACE_PNG_WIDTH
             if flip_x
@@ -185,8 +194,13 @@ class BoardRenderer:
         self.board_surface.fill((0, 0, 0, 0))
         self.tile_rects = self.generate_tile_rects()
         for tile, rect in self.tile_rects.items():
+            image = (
+                self.highlighted_image
+                if tile in self.highlighted_tiles
+                else self.image
+            )
             self.board_surface.blit(
-                self.image,
+                image,
                 (rect.x - self.face_offset[0], rect.y - self.face_offset[1]),
             )
             face = self.tile_faces[tile.tile_type]
@@ -200,3 +214,23 @@ class BoardRenderer:
     def render_board(self) -> None:
         """Draw the cached scaled board."""
         self.screen.blit(self.scaled_board, self.board_rect)
+
+    def get_tile_at_coordinates(self, x: int, y: int) -> Tile | None:
+        """Return the topmost tile face at screen coordinates."""
+        if not self.board_rect.collidepoint(x, y):
+            return None
+
+        width, height = self.board_surface.get_size()
+        board_x = (x - self.board_rect.x) * width // self.board_rect.width
+        board_y = (y - self.board_rect.y) * height // self.board_rect.height
+
+        for tile, rect in reversed(self.tile_rects.items()):
+            if rect.collidepoint(board_x, board_y):
+                if len(self.highlighted_tiles) == 2:
+                    self.highlighted_tiles.clear()
+                self.highlighted_tiles.add(tile)
+                self.rebuild_board()
+                return tile
+        self.highlighted_tiles.clear()
+        self.rebuild_board()
+        return None

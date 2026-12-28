@@ -26,6 +26,10 @@ if __name__ == "__main__":
             elif event.type == pygame.WINDOWSIZECHANGED:
                 renderer.resize()
 
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                tile = renderer.get_tile_at_coordinates(*event.pos)
+                print(tile if tile is not None else "No tile")
+
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_f:
                 renderer.change_perspective()
 
