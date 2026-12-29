@@ -190,9 +190,13 @@ class BoardRenderer:
         return scaled_surface, destination
 
     def rebuild_board(self) -> None:
+        """Recalculate tile geometry and redraw the board."""
+        self.tile_rects = self.generate_tile_rects()
+        self.redraw_board()
+
+    def redraw_board(self) -> None:
         """Redraw the tiles after a board or perspective change."""
         self.board_surface.fill((0, 0, 0, 0))
-        self.tile_rects = self.generate_tile_rects()
         for tile, rect in self.tile_rects.items():
             image = (
                 self.highlighted_image
@@ -213,6 +217,8 @@ class BoardRenderer:
 
     def render_board(self) -> None:
         """Draw the cached scaled board."""
+        if self.board.needs_sync:
+            self.rebuild_board()
         self.screen.blit(self.scaled_board, self.board_rect)
 
     def get_tile_at_coordinates(self, x: int, y: int) -> Tile | None:
@@ -226,11 +232,10 @@ class BoardRenderer:
 
         for tile, rect in reversed(self.tile_rects.items()):
             if rect.collidepoint(board_x, board_y):
-                if len(self.highlighted_tiles) == 2:
-                    self.highlighted_tiles.clear()
-                self.highlighted_tiles.add(tile)
-                self.rebuild_board()
                 return tile
-        self.highlighted_tiles.clear()
-        self.rebuild_board()
         return None
+
+    def set_highlighted_tiles(self, tiles: set[Tile]) -> None:
+        """Replace the highlighted tiles with the current selection."""
+        self.highlighted_tiles = set(tiles)
+        self.redraw_board()

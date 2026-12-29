@@ -7,8 +7,7 @@ from models.tile import Tile
 class Board:
     """Store tile placements with lookups by tile and location.
 
-    Expose max_height as the highest initial zero-based layer, or -1
-    for an empty board.
+    Set needs_sync after a successful tile removal.
     """
 
     def __init__(self, board_dict: dict[Tile, Location]):
@@ -25,9 +24,10 @@ class Board:
         self._max_height = max(
             (location.z for location in self._location_tiles), default=-1
         )
+        self.needs_sync: bool = False
 
     def get_max_height(self) -> int:
-        """Return the initial highest layer, or -1 for an empty board."""
+        """Return the top layer at setup, or -1 for an empty board."""
         return self._max_height
 
     def __len__(self):
@@ -42,6 +42,19 @@ class Board:
         """Return the tile's location, or None if absent."""
         return self._tile_locations.get(tile)
 
+    def remove_tile(self, tile: Tile) -> bool:
+        """Remove the tile and return True if it was present.
+
+        Set needs_sync on success. If the tile is absent, return False
+        and leave the board unchanged.
+        """
+        location = self._tile_locations.pop(tile, None)
+        if location is None:
+            return False
+        del self._location_tiles[location]
+        self.needs_sync = True
+        return True
+
     def __iter__(self):
-        """Return an iterator over the stored tile placements."""
+        """Return an iterator over the remaining tiles."""
         return iter(self._tile_locations)

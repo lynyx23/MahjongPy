@@ -2,6 +2,7 @@
 
 import pygame
 
+import logic.board_logic
 import rendering.board_renderer
 from factories.board_factory import create_full_board
 
@@ -17,6 +18,7 @@ if __name__ == "__main__":
 
     board = create_full_board()
     renderer = rendering.board_renderer.BoardRenderer(board, screen)
+    logic = logic.board_logic.BoardLogic(board)
 
     while running:
         for event in pygame.event.get():
@@ -28,10 +30,18 @@ if __name__ == "__main__":
 
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 tile = renderer.get_tile_at_coordinates(*event.pos)
+                if tile is not None:
+                    logic.select_tile(tile)
+                else:
+                    logic.clear_selected()
+                renderer.set_highlighted_tiles(logic.selected_tiles)
                 print(tile if tile is not None else "No tile")
 
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_f:
-                renderer.change_perspective()
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_f:
+                    renderer.change_perspective()
+                if event.key == pygame.K_s:
+                    renderer.set_highlighted_tiles(logic.get_free_tiles())
 
         screen.fill((194, 11, 214))
 

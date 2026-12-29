@@ -2,9 +2,11 @@
 
 from io import BytesIO
 from pathlib import Path
-from models.tile_type import TileType
+
 import pygame
 from cairosvg import svg2png
+
+from models.tile_type import TileType
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
 
@@ -35,6 +37,7 @@ def get_empty_tile_surface(image_x: int, image_y: int) -> pygame.Surface:
 def get_tile_face_surface(
     tile_type: TileType, image_x: int, image_y: int
 ) -> pygame.Surface:
+    """Return the face for tile_type at the requested pixel size."""
     filename = f"{tile_type.category.value}_{tile_type.value}.svg"
     return load_svg(
         ASSET_DIR / "tile_faces" / filename,
