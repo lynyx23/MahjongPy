@@ -2,7 +2,7 @@
 
 from models.board import Board
 from models.tile import Tile
-from rules.rules import can_remove_tiles, is_tile_free
+from rules.rules import available_pairs, can_remove_tiles, is_tile_free
 
 
 class BoardLogic:
@@ -30,6 +30,10 @@ class BoardLogic:
                 self.board.remove_tile(tile)
         self.selected_tiles.clear()
 
-    def get_free_tiles(self) -> list[Tile]:
-        """Return all tiles that are free under the removal rules."""
-        return [tile for tile in self.board if is_tile_free(tile, self.board)]
+    def get_free_tiles(self) -> set[Tile]:
+        """Return all free tiles"""
+        return {tile for tile in self.board if is_tile_free(tile, self.board)}
+
+    def get_pair_count(self) -> int:
+        """Return the number of pairs on the board."""
+        return len(available_pairs(self.board))

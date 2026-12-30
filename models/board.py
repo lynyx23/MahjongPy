@@ -1,5 +1,7 @@
 """Store the locations of physical Mahjong tiles on a board."""
 
+import random
+
 from models.location import Location
 from models.tile import Tile
 
@@ -7,7 +9,7 @@ from models.tile import Tile
 class Board:
     """Store tile placements with lookups by tile and location.
 
-    Set needs_sync after a successful tile removal.
+    Set needs_sync after removing a tile or shuffling the board.
     """
 
     def __init__(self, board_dict: dict[Tile, Location]):
@@ -54,6 +56,20 @@ class Board:
         del self._location_tiles[location]
         self.needs_sync = True
         return True
+
+    def shuffle_tiles(self) -> None:
+        """Shuffle remaining tiles among occupied locations.
+
+        Keep empty locations unchanged and set needs_sync so the
+        renderer can rebuild the board.
+        """
+        locations = list(self._tile_locations.values())
+        random.shuffle(locations)
+        self._tile_locations = dict(zip(self._tile_locations, locations))
+        self._location_tiles = {
+            location: tile for tile, location in self._tile_locations.items()
+        }
+        self.needs_sync = True
 
     def __iter__(self):
         """Return an iterator over the remaining tiles."""

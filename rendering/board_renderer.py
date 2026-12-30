@@ -68,6 +68,11 @@ class BoardRenderer:
         self.face_offset = FACE_OFFSET
         self.perspective = Perspective(PerspectiveType.BOTTOM_RIGHT)
 
+        self.text = "Available pairs: "
+        self.text_font = pygame.font.Font(None, 25)
+        self.text_surface: pygame.Surface
+        self.text_rect: pygame.Rect
+
         self.tile_rects: dict[Tile, pygame.Rect]
         self.scaled_board: pygame.Surface
         self.board_rect: pygame.Rect
@@ -174,6 +179,7 @@ class BoardRenderer:
         Preserve the aspect ratio when fitting the board to the window.
         """
         screen_rect = self.screen.get_rect()
+        screen_rect.height = max(1, screen_rect.height - 40)
         scale = min(
             screen_rect.width / self.board_surface.get_width(),
             screen_rect.height / self.board_surface.get_height(),
@@ -214,12 +220,25 @@ class BoardRenderer:
     def resize(self) -> None:
         """Fit the cached board to the current window."""
         self.scaled_board, self.board_rect = self.scale_board()
+        self.text_surface = pygame.Surface(
+            (max(1, self.screen.get_width()), 40)
+        )
+        self.text_rect = self.text_surface.get_rect(
+            bottomleft=self.screen.get_rect().bottomleft
+        )
 
     def render_board(self) -> None:
         """Draw the cached scaled board."""
         if self.board.needs_sync:
             self.rebuild_board()
         self.screen.blit(self.scaled_board, self.board_rect)
+        self.text_surface.fill((80, 80, 80, 1))
+        text_image = self.text_font.render(self.text, True, (255, 255, 255, 1))
+        self.text_surface.blit(
+            text_image,
+            text_image.get_rect(center=self.text_surface.get_rect().center),
+        )
+        self.screen.blit(self.text_surface, self.text_rect)
 
     def get_tile_at_coordinates(self, x: int, y: int) -> Tile | None:
         """Return the topmost tile face at screen coordinates."""
@@ -239,3 +258,8 @@ class BoardRenderer:
         """Replace the highlighted tiles with the current selection."""
         self.highlighted_tiles = set(tiles)
         self.redraw_board()
+
+    def set_text(self, text: str) -> None:
+        """Set the text displayed in the bottom surface."""
+        # WIP only showing available pair count
+        self.text = f"Available pairs: {text}"

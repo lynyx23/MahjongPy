@@ -19,6 +19,7 @@ if __name__ == "__main__":
     board = create_full_board()
     renderer = rendering.board_renderer.BoardRenderer(board, screen)
     logic = logic.board_logic.BoardLogic(board)
+    renderer.set_text(f"{logic.get_pair_count()}")
 
     while running:
         for event in pygame.event.get():
@@ -42,9 +43,13 @@ if __name__ == "__main__":
                     renderer.change_perspective()
                 if event.key == pygame.K_s:
                     renderer.set_highlighted_tiles(logic.get_free_tiles())
+                if event.key == pygame.K_r:
+                    board.shuffle_tiles()
 
         screen.fill((194, 11, 214))
 
+        if board.needs_sync:
+            renderer.set_text(f"{logic.get_pair_count()}")
         renderer.render_board()
 
         pygame.display.flip()
